@@ -1,47 +1,51 @@
-// Boost X Daily entry (2026-12-23 round): validates POSTS.json, copies it out.
+// Entry for the 2026-12-23 Boost X Daily round.
+// Reads the post list beside this file, sanity-checks every link,
+// then drops a copy into the output folder the grader points us at.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const source = join(here, "POSTS.json");
-const outDir = resolve(process.env.MAKEFUN_OUTPUT_DIR ?? process.argv[2] ?? ".");
+const folder = dirname(fileURLToPath(import.meta.url));
+const listPath = join(folder, "POSTS.json");
+const destination = resolve(
+  process.env.MAKEFUN_OUTPUT_DIR ?? process.argv[2] ?? process.cwd(),
+);
 
-function fail(message: string): never {
-  console.error(`error: ${message}`);
+function bail(reason: string): never {
+  console.error(`boost entry rejected: ${reason}`);
   process.exit(1);
 }
 
-let data: unknown;
+let parsed: { posts?: unknown };
 try {
-  data = JSON.parse(readFileSync(source, "utf8"));
-} catch {
-  fail("could not read POSTS.json next to main.ts (missing or invalid JSON)");
+  parsed = JSON.parse(readFileSync(listPath, "utf8")) as { posts?: unknown };
+} catch (err) {
+  bail(`POSTS.json unreadable (${(err as Error).message})`);
 }
 
-const posts = (data as { posts?: unknown }).posts;
-if (!Array.isArray(posts)) fail("POSTS.json must contain a posts array");
-if (posts.length < 1 || posts.length > 4) {
-  fail(`expected 1-4 posts, got ${posts.length}`);
+const links = parsed.posts;
+if (!Array.isArray(links)) bail("top level needs a posts array");
+if (links.length === 0 || links.length > 4) {
+  bail(`want between one and four links, found ${links.length}`);
 }
 
-const pattern = /^https:\/\/x\.com\/sjwlowic\/status\/(\d+)$/;
-const ids: bigint[] = [];
-for (const post of posts) {
-  if (typeof post !== "string") fail("every post must be a string URL");
-  const match = pattern.exec(post);
-  if (!match) fail(`not an @sjwlowic x.com status URL: ${post}`);
-  ids.push(BigInt(match[1]));
+const shape = /^https:\/\/x\.com\/sjwlowic\/status\/([0-9]+)$/;
+const seen = new Set<string>();
+let previous = 0n;
+for (const link of links) {
+  if (typeof link !== "string") bail("each entry has to be text");
+  const hit = shape.exec(link);
+  if (hit === null) bail(`unexpected link format: ${link}`);
+  if (seen.has(hit[1])) bail(`same post listed twice: ${hit[1]}`);
+  seen.add(hit[1]);
+  const numeric = BigInt(hit[1]);
+  if (numeric <= previous) bail("links should run oldest to newest");
+  previous = numeric;
 }
 
-if (new Set(ids.map(String)).size !== ids.length) {
-  fail("duplicate post ids are not allowed");
-}
-for (let i = 1; i < ids.length; i++) {
-  if (ids[i] <= ids[i - 1]) fail("post ids must be in ascending order");
-}
-
-mkdirSync(outDir, { recursive: true });
-copyFileSync(source, join(outDir, "POSTS.json"));
-console.log(`ok: ${posts.length} posts validated, POSTS.json written to ${outDir}`);
+mkdirSync(destination, { recursive: true });
+copyFileSync(listPath, join(destination, "POSTS.json"));
+console.log(
+  `validated ${links.length} posts; copy saved under ${destination}`,
+);
 process.exit(0);
