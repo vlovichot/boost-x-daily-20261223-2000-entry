@@ -12,7 +12,7 @@ const destination = resolve(
 );
 
 function bail(reason: string): never {
-  console.error(`boost entry rejected: ${reason}`);
+  console.error(`boost entry problem: ${reason}`);
   process.exit(1);
 }
 
