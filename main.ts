@@ -1,6 +1,6 @@
 // Entry for the 2026-12-23 Boost X Daily round.
 // Reads the post list beside this file, sanity-checks every link,
-// then drops a copy into the output folder the grader points us at.
+// then drops a copy into whichever output folder the grader names.
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
